@@ -1,3 +1,35 @@
+<#
+.SYNOPSIS
+    Replaces the default PowerShell prompt with a feature-rich two-line prompt.
+
+.DESCRIPTION
+    Dot-source this file in your $PROFILE to activate the custom prompt. It provides:
+
+    Line 1 — Identity:   DOMAIN\username @ COMPUTERNAME, username coloured red if
+                         running as Administrator, green otherwise.
+    Line 2 — Left side:  4-digit history ID and current folder name on a coloured
+                         background using block-character separators.
+             Right side: Last command's execution time and current time, right-aligned
+                         to the terminal width. Execution time background turns red if
+                         the last command failed, green if it succeeded.
+    Prompt character:    "PS7 >" or "PS5 >" depending on the PowerShell version.
+
+    Also defines Test-Admin as a reusable helper that returns $true when the current
+    session is running with Administrator privileges.
+
+.EXAMPLE
+    . "$HOME\Scripts\Custom-Prompt.ps1"
+    Add this line to your $PROFILE to load the prompt automatically on every session.
+
+.EXAMPLE
+    # In $PROFILE:
+    if (Test-Path "$HOME\Scripts\Custom-Prompt.ps1") { . "$HOME\Scripts\Custom-Prompt.ps1" }
+
+.NOTES
+    Requires a terminal with Unicode block-character support (Windows Terminal, VS Code
+    integrated terminal). May look wrong in the legacy conhost.exe (cmd.exe window).
+    Right-alignment uses ANSI escape sequences, so $TERM must support them.
+#>
 #####################################
 # A nicer prompt than the default one
 #####################################
@@ -26,8 +58,6 @@ function global:prompt {
     # Set up left side
     $historyID = "{0}" -f $('{0:d4}' -f $MyInvocation.HistoryId)
     $currentFolder = "{0}" -f $(Split-Path -Path (Get-Location) -Leaf)
-
-    $leftLength = $currentFolder.Length + $historyID.Length + 2
 
     # Set up right side
     $executionTime = "{0}" -f $(if (@(get-history).Count -gt 0) { (get-history)[-1] | ForEach-Object { "{0:c}" -f (new-timespan $_.StartExecutionTime $_.EndExecutionTime) } }else { '00:00:00.0000000' })

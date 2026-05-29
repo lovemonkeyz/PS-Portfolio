@@ -1,5 +1,34 @@
 function Invoke-WakeOnLan
 {
+<#
+.SYNOPSIS
+    Sends a Wake-on-LAN magic packet to one or more MAC addresses.
+
+.DESCRIPTION
+    Broadcasts a standard 102-byte WoL magic packet over UDP port 4000 to the network
+    broadcast address for each MAC address provided. Accepts pipeline input and handles
+    multiple addresses per call. Properly disposes the UDP socket on completion.
+
+.PARAMETER MacAddress
+    One or more MAC addresses to wake. Accepts colon or hyphen separators.
+    Must match the pattern: XX:XX:XX:XX:XX:XX or XX-XX-XX-XX-XX-XX (hex, uppercase).
+
+.EXAMPLE
+    Invoke-WakeOnLan -MacAddress "AA:BB:CC:DD:EE:FF"
+    Sends a magic packet to a single machine.
+
+.EXAMPLE
+    "AA:BB:CC:DD:EE:FF", "11:22:33:44:55:66" | Invoke-WakeOnLan
+    Sends packets to multiple machines via the pipeline.
+
+.EXAMPLE
+    Import-Csv computers.csv | Select-Object -ExpandProperty MacAddress | Invoke-WakeOnLan
+    Wake machines from a CSV list.
+
+.NOTES
+    Requires the target machine to have Wake-on-LAN enabled in BIOS/UEFI and the NIC.
+    Only works reliably on the local subnet unless your router forwards directed broadcasts.
+#>
   param
   (
     # one or more MACAddresses
@@ -17,10 +46,9 @@ function Invoke-WakeOnLan
   }
   process
   {
-    foreach($_ in $MacAddress)
+    foreach($currentMacAddress in $MacAddress)
     {
       try {
-        $currentMacAddress = $_
         
         # get byte array from mac address:
         $mac = $currentMacAddress -split '[:-]' |

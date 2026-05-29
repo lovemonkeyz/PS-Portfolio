@@ -1,4 +1,60 @@
 function Invoke-DlRemovalRequest {
+<#
+.SYNOPSIS
+    Handles a distribution list removal request, accounting for nested membership and
+    permission checks.
+
+.DESCRIPTION
+    Given a root distribution list and a user identity, determines whether the user is a
+    direct member, a nested member (via child groups), or not a member at all. Then:
+
+    - Direct member + sufficient permissions: removes the user (if -Remove is specified)
+      or reports that removal is eligible.
+    - Direct member + insufficient permissions: generates a ready-to-send email template
+      listing the group managers to contact.
+    - Nested member: generates an email template explaining the nesting path and listing
+      which child groups the executing admin can modify (if any).
+
+    Permission checking uses both the group's ManagedBy/msExchCoManagedByLink attributes
+    and the AD ACL on the group object's 'member' attribute, so it reflects actual
+    write permissions rather than just formal manager assignment.
+
+    No ActiveDirectory module required — uses System.DirectoryServices/ADSI directly.
+
+.PARAMETER RootGroup
+    The name, SamAccountName, DN, or email of the top-level distribution list.
+
+.PARAMETER UserIdentity
+    The user to remove. Accepts SamAccountName, UPN, email address, display name, or DN.
+
+.PARAMETER MaxDepth
+    Maximum nesting depth to traverse. Default: 50.
+
+.PARAMETER Server
+    Optional LDAP server to direct queries to.
+
+.PARAMETER Remove
+    If specified, actually performs the removal (where permitted). Without this switch
+    the function reports what would happen and generates the email template, but makes
+    no changes. Supports -WhatIf and -Confirm.
+
+.EXAMPLE
+    Invoke-DlRemovalRequest -RootGroup "DL-AllStaff" -UserIdentity "jsmith"
+    Checks membership and prints an email template if removal cannot be done directly.
+
+.EXAMPLE
+    Invoke-DlRemovalRequest -RootGroup "DL-AllStaff" -UserIdentity "jsmith" -Remove
+    Removes jsmith from DL-AllStaff if the executing user has permission.
+
+.EXAMPLE
+    Invoke-DlRemovalRequest -RootGroup "DL-AllStaff" -UserIdentity "jsmith" -Remove -WhatIf
+    Shows what would be removed without making any changes.
+
+.OUTPUTS
+    PSCustomObject (only in -Verbose or -Debug mode) with full diagnostic detail:
+    RootGroup, TargetUser, IsDirectMember, IsNestedMember, CanModifyRoot, ActionTaken,
+    MembershipPaths, KnownAbleToModify, TemplateResponse.
+#>
     [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
     param(
         [Parameter(Mandatory = $true)]
@@ -14,7 +70,7 @@ function Invoke-DlRemovalRequest {
         [switch]$Remove
     )
 
-    function Escape-LdapFilterValue {
+    function Format-LdapFilterValue {
         param([string]$Value)
 
         if ($null -eq $Value) { return $null }
@@ -151,7 +207,7 @@ function Invoke-DlRemovalRequest {
             [string[]]$Properties
         )
 
-        $escapedIdentity = Escape-LdapFilterValue -Value $Identity
+        $escapedIdentity = Format-LdapFilterValue -Value $Identity
         $identityFilter = if (Test-DistinguishedName -Identity $Identity) {
             "(distinguishedName=$escapedIdentity)"
         }
@@ -675,7 +731,7 @@ function Invoke-DlRemovalRequest {
 
     $foundPaths = New-Object System.Collections.Generic.List[object]
 
-    function Traverse-Group {
+    function Search-NestedGroup {
         param(
             [string]$GroupDn,
             [string[]]$PathNames,
@@ -727,12 +783,12 @@ function Invoke-DlRemovalRequest {
                 }) | Out-Null
             }
             elseif ($memberClass -eq 'group') {
-                Traverse-Group -GroupDn $member.DistinguishedName -PathNames $currentPathNames -PathDns $currentPathDns -Depth ($Depth + 1)
+                Search-NestedGroup -GroupDn $member.DistinguishedName -PathNames $currentPathNames -PathDns $currentPathDns -Depth ($Depth + 1)
             }
         }
     }
 
-    Traverse-Group -GroupDn $root.DistinguishedName -PathNames @() -PathDns @() -Depth 0
+    Search-NestedGroup -GroupDn $root.DistinguishedName -PathNames @() -PathDns @() -Depth 0
 
     $rootMembers = Get-GroupMemberDns -GroupDn $root.DistinguishedName
     $isDirectMember = $rootMembers -contains $targetUser.DistinguishedName
