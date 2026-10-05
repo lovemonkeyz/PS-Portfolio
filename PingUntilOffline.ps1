@@ -1,27 +1,4 @@
 function Ping-UntilOffline {
-<#
-.SYNOPSIS
-    Polls a computer until it stops responding to network pings and shows a popup alert.
-
-.DESCRIPTION
-    Continuously pings a computer every 5 seconds using Test-NetConnection until it goes
-    offline. When the machine stops responding, a Windows popup notification is shown.
-    Useful when waiting for a shutdown or restart to take effect before proceeding with
-    the next step (e.g. imaging, BIOS changes).
-
-    Pair with Ping-Loop.ps1 to monitor a full reboot cycle from offline to back online.
-
-.PARAMETER computer
-    The hostname or IP address of the computer to monitor.
-
-.EXAMPLE
-    Ping-UntilOffline -computer "DESKTOP-01"
-    Alerts when DESKTOP-01 goes offline.
-
-.EXAMPLE
-    Invoke-Command DESKTOP-01 { Stop-Computer -Force }; Ping-UntilOffline -computer "DESKTOP-01"
-    Trigger a remote shutdown and wait for it to complete.
-#>
     Param
     (
         [Parameter(Mandatory = $true,

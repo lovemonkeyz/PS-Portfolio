@@ -1,51 +1,4 @@
 function Find-UserInNestedDlTree {
-<#
-.SYNOPSIS
-    Searches recursively through a distribution list tree to find all membership paths
-    for a given user.
-
-.DESCRIPTION
-    Given a root distribution list (or security group) and a user identity, traverses the
-    entire nested group tree via ADSI/LDAP and returns every path through which the user
-    is a member. Handles large groups correctly using LDAP range retrieval (1500 members
-    per page), supports circular reference detection, and accepts a configurable max depth.
-
-    No ActiveDirectory module required — uses System.DirectoryServices directly, so it
-    works on any machine joined to the domain without RSAT installed.
-
-    Returns a list of PSCustomObjects, one per membership path found, each containing the
-    root group name, the direct parent group, the user's SamAccountName/UPN, and the full
-    path as an array of group names. Also prints a human-readable tree to the console.
-
-    Pair with Invoke-DlRemovalRequest.ps1 to act on the results.
-
-.PARAMETER RootGroup
-    The name, SamAccountName, DN, or email address of the top-level group to search under.
-
-.PARAMETER UserIdentity
-    The user to search for. Accepts SamAccountName, UPN, email address, display name, or DN.
-
-.PARAMETER MaxDepth
-    Maximum nesting depth to traverse. Default: 50. Prevents runaway recursion on
-    deeply or circularly nested group structures.
-
-.PARAMETER Server
-    Optional LDAP server (DC hostname or IP) to direct queries to. If omitted, uses
-    the default domain from the current machine's LDAP RootDSE.
-
-.EXAMPLE
-    Find-UserInNestedDlTree -RootGroup "DL-AllStaff" -UserIdentity "jsmith"
-    Finds all paths through which jsmith is a member of DL-AllStaff.
-
-.EXAMPLE
-    Find-UserInNestedDlTree -RootGroup "DL-Engineering" -UserIdentity "jane.doe@contoso.com" -Server "dc01.contoso.com"
-    Searches using a specific domain controller, useful in multi-DC environments.
-
-.OUTPUTS
-    System.Collections.Generic.List[PSCustomObject] with properties:
-    RootGroup, ParentGroup, UserSamAccount, UserUPN, PathNames (string[]).
-    Returns an empty list if the user is not found under the root group.
-#>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -59,7 +12,7 @@ function Find-UserInNestedDlTree {
         [string]$Server
     )
 
-    function Format-LdapFilterValue {
+    function Escape-LdapFilterValue {
         param([string]$Value)
 
         if ($null -eq $Value) { return $null }
@@ -163,7 +116,7 @@ function Find-UserInNestedDlTree {
             [string[]]$Properties
         )
 
-        $escapedIdentity = Format-LdapFilterValue -Value $Identity
+        $escapedIdentity = Escape-LdapFilterValue -Value $Identity
         $identityFilter = if (Test-DistinguishedName -Identity $Identity) {
             "(distinguishedName=$escapedIdentity)"
         }
@@ -312,7 +265,7 @@ function Find-UserInNestedDlTree {
 
     $foundPaths = New-Object System.Collections.Generic.List[object]
 
-    function Search-NestedGroup {
+    function Traverse-Group {
         param(
             [string]$GroupDn,
             [string[]]$PathNames,
@@ -370,12 +323,12 @@ function Find-UserInNestedDlTree {
                 }) | Out-Null
             }
             elseif ($memberObjectClass -eq 'group') {
-                Search-NestedGroup -GroupDn $member.DistinguishedName -PathNames $currentPathNames -PathDns $currentPathDns -Depth ($Depth + 1)
+                Traverse-Group -GroupDn $member.DistinguishedName -PathNames $currentPathNames -PathDns $currentPathDns -Depth ($Depth + 1)
             }
         }
     }
 
-    Search-NestedGroup -GroupDn $root.DistinguishedName -PathNames @() -PathDns @() -Depth 0
+    Traverse-Group -GroupDn $root.DistinguishedName -PathNames @() -PathDns @() -Depth 0
 
     if ($foundPaths.Count -eq 0) {
         Write-Host "User '$($targetUser.SamAccountName)' was NOT found under root DL '$($root.Name)'."
