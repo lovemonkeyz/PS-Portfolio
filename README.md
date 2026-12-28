@@ -2,6 +2,8 @@
 
 A collection of PowerShell scripts and modules built during years of IT Operations work — managing enterprise Windows fleets, VMware environments, Cisco networks, Intel AMT deployments, and Active Directory. Covers everything from quick daily-use utilities to fleet-scale automation.
 
+AI was used to organise (add comment based help and instructions) and generalize some scripts that were originally written for a specific domain and/or OU patterns. Due to that I cannot guarantee any work as intended at this time. 
+
 All scripts have `Get-Help` compatible documentation. After dot-sourcing a script, run `Get-Help <FunctionName> -Full` for parameters and examples.
 
 ---
